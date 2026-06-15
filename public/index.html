@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Name Price Extractor</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #0b0f17;
+      color: #e5e7eb;
+      display: flex;
+      justify-content: center;
+      padding: 42px 18px;
+    }
+    .wrap { width: 100%; max-width: 920px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    .sub { margin: 0 0 28px; color: #9ca3af; line-height: 1.55; }
+    .box {
+      background: #111827;
+      border: 1px solid #263244;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .row { display: flex; gap: 10px; }
+    input {
+      flex: 1;
+      border: 1px solid #374151;
+      background: #0b1220;
+      color: #fff;
+      border-radius: 10px;
+      padding: 14px 15px;
+      font-size: 15px;
+      outline: none;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 0 18px;
+      font-size: 15px;
+      font-weight: 700;
+      background: #22c55e;
+      color: #06130b;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.secondary { background: #334155; color: #e5e7eb; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { margin-top: 12px; color: #cbd5e1; font-size: 14px; }
+    .meta { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0; color: #cbd5e1; }
+    .pill { background: #172033; border: 1px solid #2e3a50; padding: 8px 10px; border-radius: 999px; font-size: 13px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border-bottom: 1px solid #263244; padding: 10px; text-align: left; vertical-align: top; }
+    th { color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+    td.price { font-family: monospace; color: #fbbf24; white-space: nowrap; }
+    pre {
+      background: #020617;
+      border: 1px solid #263244;
+      padding: 14px;
+      border-radius: 12px;
+      overflow: auto;
+      max-height: 320px;
+    }
+    .danger { color: #f87171; }
+    @media (max-width: 680px) {
+      .row { flex-direction: column; }
+      button { padding: 13px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Web lấy name + price</h1>
+    <p class="sub">Nhập link website. Serverless API sẽ tự thử API phổ biến, API nhúng trong HTML/JS, JSON-LD và HTML card. Không dùng Playwright, không cần localhost sau khi deploy.</p>
+
+    <div class="box">
+      <div class="row">
+        <input id="url" placeholder="https://example.com" />
+        <button id="runBtn">Lấy dữ liệu</button>
+      </div>
+      <div id="status" class="status">Sẵn sàng.</div>
+    </div>
+
+    <div id="result" class="box" style="display:none;">
+      <div class="meta">
+        <span class="pill" id="sourcePill">Nguồn: —</span>
+        <span class="pill" id="countPill">Số sản phẩm: 0</span>
+        <span class="pill" id="apiPill">API: —</span>
+      </div>
+      <div class="actions">
+        <button class="secondary" id="downloadJs">Tải name_price.js</button>
+        <button class="secondary" id="downloadCsv">Tải name_price.csv</button>
+        <button class="secondary" id="copyJson">Copy JSON</button>
+      </div>
+      <div id="table"></div>
+      <h3>JSON preview</h3>
+      <pre id="preview"></pre>
+    </div>
+  </div>
+
+<script>
+let products = [];
+
+const $ = id => document.getElementById(id);
+
+function csvEscape(value) {
+  if (value === null || value === undefined) return '';
+  const s = String(value);
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function toCsv(items) {
+  const rows = [['name', 'price']];
+  for (const item of items) rows.push([item.name, item.price]);
+  return rows.map(row => row.map(csvEscape).join(',')).join('\n');
+}
+
+function download(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function renderTable(items) {
+  if (!items.length) {
+    $('table').innerHTML = '<p class="danger">Không có sản phẩm.</p>';
+    return;
+  }
+  $('table').innerHTML = `
+    <table>
+      <thead><tr><th>Name</th><th>Price</th></tr></thead>
+      <tbody>
+        ${items.slice(0, 200).map(item => `
+          <tr>
+            <td>${escapeHtml(item.name)}</td>
+            <td class="price">${escapeHtml(item.price)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+    ${items.length > 200 ? '<p class="status">Chỉ preview 200 dòng đầu.</p>' : ''}
+  `;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+$('runBtn').addEventListener('click', async () => {
+  const url = $('url').value.trim();
+  if (!url) return;
+
+  $('runBtn').disabled = true;
+  $('status').textContent = 'Đang tự tìm API / HTML sản phẩm...';
+  $('result').style.display = 'none';
+
+  try {
+    const res = await fetch('/api/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Lỗi không xác định');
+
+    products = data.products || [];
+    $('status').textContent = data.ok ? 'Đã lấy xong.' : 'Không lấy được dữ liệu.';
+    $('sourcePill').textContent = 'Nguồn: ' + (data.source || 'none');
+    $('countPill').textContent = 'Số sản phẩm: ' + products.length;
+    $('apiPill').textContent = 'API: ' + (data.api || 'không có / lấy từ HTML');
+    $('preview').textContent = JSON.stringify(products.slice(0, 50), null, 2);
+    renderTable(products);
+    $('result').style.display = 'block';
+  } catch (err) {
+    $('status').innerHTML = '<span class="danger">Lỗi: ' + escapeHtml(err.message) + '</span>';
+  } finally {
+    $('runBtn').disabled = false;
+  }
+});
+
+$('downloadJs').addEventListener('click', () => {
+  const js = 'const name_price = ' + JSON.stringify(products, null, 2) + ';\n\nexport default name_price;\n';
+  download('name_price.js', js, 'text/javascript;charset=utf-8');
+});
+
+$('downloadCsv').addEventListener('click', () => {
+  download('name_price.csv', toCsv(products), 'text/csv;charset=utf-8');
+});
+
+$('copyJson').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(JSON.stringify(products, null, 2));
+  $('status').textContent = 'Đã copy JSON.';
+});
+</script>
+</body>
+</html>

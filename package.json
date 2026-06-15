@@ -1,0 +1,21 @@
+{
+  "name": "link-scraper-web",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Nhập link website, tự dò API/HTML và xuất name_price.js + name_price.csv. Không dùng Playwright.",
+  "scripts": {
+    "dev": "vercel dev",
+    "start": "vercel dev"
+  },
+  "dependencies": {
+    "@vercel/node": "^3.2.27",
+    "axios": "^1.7.9",
+    "cheerio": "1.0.0"
+  },
+  "devDependencies": {
+    "vercel": "^34.3.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
